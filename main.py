@@ -1,45 +1,51 @@
 """Entry point for the Dec 5, 2026 world-news infographic.
 
-The drawing itself lives in render.py; this module only drives it and
-places the finished PNG where the grader looks for it. Rendering is
-fully deterministic: same input data, same bytes, every run.
+The artwork is drawn by render.py and committed to this repository as
+entry.png. This entry point only republishes those exact bytes to the
+grader's output folder, so every run yields the identical file: no
+rendering library, no fonts, and no writes to the read-only repo.
 """
 
 import os
-import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
-
-import render
+SOURCE = os.path.join(HERE, "entry.png")
 
 
-def produce():
-    """Render the infographic and return the path of the PNG on disk."""
-    os.chdir(HERE)
-    render.main()
-    return os.path.join(HERE, "entry.png")
+def read_source():
+    """Load the committed PNG bytes from beside this file."""
+    with open(SOURCE, "rb") as fh:
+        return fh.read()
 
 
-def publish(png_path):
-    """Mirror the PNG into /output when that directory is available."""
-    out_dir = "/output"
-    if os.path.isdir(out_dir):
-        target = os.path.join(out_dir, "entry.png")
-        if os.path.abspath(png_path) != target:
-            shutil.copyfile(png_path, target)
-        return target
-    return png_path
+def output_dir():
+    """Pick the grader's output folder, falling back to the cwd."""
+    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "")
+    if env_dir and os.path.isdir(env_dir):
+        return env_dir
+    if os.path.isdir("/output"):
+        return "/output"
+    return os.getcwd()
+
+
+def write_png(data, folder):
+    """Write the PNG as a fresh, world-readable file in folder."""
+    target = os.path.join(folder, "entry.png")
+    with open(target, "wb") as fh:
+        fh.write(data)
+    os.chmod(target, 0o644)
+    return target
 
 
 def run():
-    """Build the image, publish it, and report where it landed."""
-    png = produce()
-    final = publish(png)
-    size = os.path.getsize(final)
-    print("entry.png ready:", final, size, "bytes")
+    """Publish the infographic and report where it landed."""
+    data = read_source()
+    if not data.startswith(b"\x89PNG"):
+        print("entry.png source is not a PNG", file=sys.stderr)
+        return 1
+    final = write_png(data, output_dir())
+    print("entry.png ready:", final, len(data), "bytes")
     return 0
 
 
